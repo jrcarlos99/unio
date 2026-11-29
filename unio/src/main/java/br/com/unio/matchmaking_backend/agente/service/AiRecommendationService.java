@@ -13,6 +13,7 @@ import br.com.unio.matchmaking_backend.profile.repository.InvestorRepository;
 import br.com.unio.matchmaking_backend.profile.repository.StartupRepository;
 import br.com.unio.matchmaking_backend.agente.dto.AiRecommendationResponse;
 import br.com.unio.matchmaking_backend.agente.dto.AiRecommendation;
+import br.com.unio.matchmaking_backend.agente.dto.AiAgentRecommendationResponse;
 import br.com.unio.matchmaking_backend.interest.dto.InterestStatus;
 import br.com.unio.matchmaking_backend.interest.service.InterestService;
 import br.com.unio.matchmaking_backend.onboarding.entity.OnboardingStatus;
@@ -110,7 +111,7 @@ public class AiRecommendationService {
         request.put("candidatos", candidates);
         request.put("limit", limit);
 
-        AiRecommendationResponse response;
+        AiAgentRecommendationResponse response;
         try {
             String json = toJson(request);
 
@@ -131,7 +132,7 @@ public class AiRecommendationService {
                                 + ": " + httpResponse.body());
             }
             
-            response = objectMapper.readValue(httpResponse.body(), AiRecommendationResponse.class);
+            response = objectMapper.readValue(httpResponse.body(), AiAgentRecommendationResponse.class);
             
         } catch (ResponseStatusException exception) {
             throw exception;
