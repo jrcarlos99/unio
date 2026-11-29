@@ -14,7 +14,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     permissions:
-      contents: read #This is required for actions/checkout
+      contents: read
 
     steps:
       - uses: actions/checkout@v4
@@ -30,11 +30,13 @@ jobs:
           python -m venv antenv
           source antenv/bin/activate
           pip install -r requirements.txt
+        working-directory: . # Garante que o comando seja executado na raiz, mas o cd interno faz o resto
 
       - name: Upload artifact for deployment jobs
         uses: actions/upload-artifact@v4
         with:
           name: python-app
+          # Empacota o conteúdo da pasta agente-ia diretamente
           path: |
             agente-ia
             !agente-ia/antenv/
@@ -43,8 +45,8 @@ jobs:
     runs-on: ubuntu-latest
     needs: build
     permissions:
-      id-token: write #This is required for requesting the JWT
-      contents: read #This is required for actions/checkout
+      id-token: write
+      contents: read
 
     steps:
       - name: Download artifact from build job
@@ -65,4 +67,4 @@ jobs:
         with:
           app-name: 'unio-agente-ia'
           slot-name: 'Production'
-          package: './agente-ia'
+          package: '.' # <-- AQUI ESTÁ A CORREÇÃO PRINCIPAL
