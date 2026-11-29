@@ -84,16 +84,21 @@ export default function VisaoGeral() {
   const popularidade = usePopularidade(sessao);
 
   const carregar = useCallback(async () => {
-    const [resumo, contexto, investidores] = await Promise.all([
+    const [resumo, contexto] = await Promise.all([
       obterResumo(user),
       obterContextoStartup(user),
-      listarInvestidoresRecomendados(user),
     ]);
-    return { resumo, contexto, investidores };
+    return { resumo, contexto };
   }, [user]);
   const { carregando, erro, dados, recarregar } = useCarregamento(carregar, "Não foi possível carregar a visão geral.");
 
-  const filtrados = useMemo(() => aplicarFiltrosInvestidores(dados?.investidores ?? [], { busca }), [busca, dados]);
+  // A IA pode demorar ou falhar sem bloquear o gráfico e as métricas.
+  const carregarInvestidores = useCallback(() => listarInvestidoresRecomendados(user), [user]);
+  const recomendacoes = useCarregamento(carregarInvestidores, "Não foi possível carregar os investidores recomendados.");
+  const filtrados = useMemo(
+    () => aplicarFiltrosInvestidores(recomendacoes.dados ?? [], { busca }),
+    [busca, recomendacoes.dados],
+  );
 
   const emBreve = (recurso: string) => mostrar(`${recurso} chega em breve.`, "info");
 
@@ -115,7 +120,7 @@ export default function VisaoGeral() {
       />
     );
   } else {
-    const { resumo, contexto, investidores } = dados;
+    const { resumo, contexto } = dados;
     const { metricas } = resumo;
     const variacao = metricas.variacaoVisualizacoes;
     const IconeVariacao = variacao !== null && variacao < 0 ? TrendingDown : TrendingUp;
@@ -201,31 +206,47 @@ export default function VisaoGeral() {
             subtitulo={`Anjos com alta afinidade com ${segmento} e sua faixa de captação`}
             extra={
               <div className="flex flex-wrap items-center justify-end gap-2">
-                {/* Os três com maior score do back (/api/discovery/investors) */}
+                {/* Os três primeiros do ranking retornado pelo agente. */}
                 <Link
                   to="/investidores"
                   className={`inline-flex items-center gap-1 rounded-lg text-sm font-semibold text-deepgreen hover:underline ${FOCO_VISIVEL}`}
                 >
-                  Ver todos ({investidores.length})
+                  Ver todos{recomendacoes.dados ? ` (${recomendacoes.dados.length})` : ""}
                   <ArrowRight size={14} aria-hidden="true" />
                 </Link>
               </div>
             }
           >
-            {busca && (
+            {busca && !recomendacoes.carregando && !recomendacoes.erro && (
               <p className="mb-3 text-xs text-deepgreen/75" aria-live="polite">
                 {filtrados.length} {filtrados.length === 1 ? "investidor combina" : "investidores combinam"} com “{busca}”
               </p>
             )}
-            {filtrados.length === 0 ? (
+            {recomendacoes.carregando ? (
+              <p role="status" className="py-12 text-center text-sm text-deepgreen/75">
+                Carregando investidores recomendados…
+              </p>
+            ) : recomendacoes.erro ? (
+              <AvisoEstado
+                erro
+                icone={CircleAlert}
+                titulo="Não foi possível carregar os investidores recomendados"
+                texto={recomendacoes.erro}
+                acao={
+                  <button type="button" onClick={recomendacoes.recarregar} className={BOTAO_CLARO}>
+                    Tentar novamente
+                  </button>
+                }
+              />
+            ) : filtrados.length === 0 ? (
               <AvisoEstado
                 icone={SearchX}
-                titulo="Nenhum investidor combina com a busca"
-                texto="Tente outro nome, segmento ou tese."
+                titulo={busca.trim() ? "Nenhum investidor combina com a busca" : "Nenhum investidor recomendado no momento"}
+                texto={busca.trim() ? "Tente outro nome, segmento ou tese." : "Novas recomendações aparecerão quando houver perfis disponíveis."}
                 acao={
-                  <button type="button" onClick={() => setBusca("")} className={BOTAO_CLARO}>
+                  busca.trim() ? <button type="button" onClick={() => setBusca("")} className={BOTAO_CLARO}>
                     Limpar busca
-                  </button>
+                  </button> : undefined
                 }
               />
             ) : (

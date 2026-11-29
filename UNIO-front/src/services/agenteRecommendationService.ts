@@ -1,5 +1,5 @@
-import api, { TOKEN_KEY } from "./api";
-import { investidorDoBack, startupDoBack, statusInteresseDoBack, type PerfilPublicoBack } from "./discovery.mapping";
+import api, { TOKEN_KEY } from "./api.ts";
+import { investidorDoBack, startupDoBack, statusInteresseDoBack, type PerfilPublicoBack } from "./discovery.mapping.ts";
 import type { Compatibilidade, FatorCompatibilidade, Motivo, StartupDetalhe, StartupRecomendada } from "../types/discovery";
 import type { InvestidorDetalhe, InvestidorRecomendado } from "../types/investidores";
 
@@ -33,6 +33,10 @@ export interface AiRecommendationResponse {
 }
 
 const CACHE_TTL_MS = 30_000;
+// O Java atual aguarda até 180 s pela resposta; reservamos mais 30 s
+// para o processamento do backend e o trajeto até o navegador.
+// Só a IA recebe esse prazo maior; login e demais chamadas mantêm 20 s.
+const RECOMMENDATION_TIMEOUT_MS = 210_000;
 const cache = new Map<string, { expiresAt: number; request: Promise<AiRecommendationResponse> }>();
 
 export function limparCacheRecomendacoesIa() {
@@ -46,7 +50,10 @@ export async function getAgenteRecommendations(limit = 20): Promise<AiRecommenda
   if (atual && atual.expiresAt > Date.now()) return atual.request;
 
   const request = api
-    .get<AiRecommendationResponse>("/api/agente/recommendations", { params: { limit } })
+    .get<AiRecommendationResponse>("/api/agente/recommendations", {
+      params: { limit },
+      timeout: RECOMMENDATION_TIMEOUT_MS,
+    })
     .then(({ data }) => {
       const responseAtualizada = Array.isArray(data.recommendations)
         && data.recommendations.every((item) =>
@@ -58,13 +65,16 @@ export async function getAgenteRecommendations(limit = 20): Promise<AiRecommenda
       if (!responseAtualizada) {
         throw new Error("O backend precisa receber a atualização do agente de recomendações.");
       }
+      const entry = cache.get(key);
+      if (entry?.request === request) entry.expiresAt = Date.now() + CACHE_TTL_MS;
       return data;
     })
     .catch((erro: unknown) => {
-      cache.delete(key);
+      if (cache.get(key)?.request === request) cache.delete(key);
       throw erro;
     });
-  cache.set(key, { expiresAt: Date.now() + CACHE_TTL_MS, request });
+  // Compartilha também chamadas ainda pendentes, mesmo se levarem mais de 30 s.
+  cache.set(key, { expiresAt: Infinity, request });
   return request;
 }
 
